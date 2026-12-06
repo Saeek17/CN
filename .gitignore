@@ -1,0 +1,5 @@
+*.class
+.vscode/
+received/
+TCP10
+TCP10_
