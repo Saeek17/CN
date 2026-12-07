@@ -1,5 +1,7 @@
 *.class
 .vscode/
 received/
+received_audio/
+received_files/
 TCP10
 TCP10_

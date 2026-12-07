@@ -1,116 +1,216 @@
-
 import java.util.Scanner;
 
 public class hammingcode {
 
-    static int parityBits(int dataBits) {
+    // Calculate number of parity bits
+    static int calculateParityBits(int m) {
         int r = 0;
 
-        while ((1 << r) < dataBits + r + 1) {
+        while (Math.pow(2, r) < m + r + 1) {
             r++;
         }
 
         return r;
     }
 
-    static void generateHammingCode(String data) {
+    // Generate Hamming code
+    static String generateHammingCode(String data) {
+
         int m = data.length();
-        int r = parityBits(m);
-        int totalBits = m + r;
+        int r = calculateParityBits(m);
+        int n = m + r;
 
-        // 1-based indexing
-        int[] code = new int[20];
+        int[] code = new int[n + 1];
 
-        int dataIndex = 0;
+        int j = 0;
 
-        // Place data bits in non-power-of-2 positions
-        for (int i = 1; i <= totalBits; i++) {
+        // Insert data bits
+        for (int i = 1; i <= n; i++) {
 
-            // Check if i is NOT a power of 2
             if ((i & (i - 1)) != 0) {
-                code[i] = data.charAt(dataIndex) - '0';
-                dataIndex++;
+                code[i] = data.charAt(j++) - '0';
             }
         }
 
-        // Calculate parity bits using even parity
+        // Calculate even parity bits
         for (int p = 0; p < r; p++) {
-            int parityPosition = 1 << p;
+
+            int pos = 1 << p;
             int parity = 0;
 
-            for (int i = 1; i <= totalBits; i++) {
-                if ((i & parityPosition) != 0 &&
-                    i != parityPosition) {
+            for (int i = 1; i <= n; i++) {
 
+                if ((i & pos) != 0 && i != pos) {
                     parity ^= code[i];
                 }
             }
 
-            code[parityPosition] = parity;
+            code[pos] = parity;
         }
 
-        System.out.println("\nNumber of data bits  : " + m);
-        System.out.println("Number of parity bits: " + r);
-        System.out.println("Total bits           : " + totalBits);
+        StringBuilder result = new StringBuilder();
 
-        System.out.print("\nHamming Code: ");
-
-        for (int i = 1; i <= totalBits; i++) {
-            System.out.print(code[i]);
+        for (int i = 1; i <= n; i++) {
+            result.append(code[i]);
         }
 
-        System.out.println();
+        return result.toString();
     }
 
-    public static void main(String[] args) {
-        Scanner sc = new Scanner(System.in);
+    // Detect and correct error
+    static String detectAndCorrect(String received) {
 
-        System.out.println("===== HAMMING CODE IMPLEMENTATION =====");
-        System.out.println("1. 4-bit Data (Hamming 7,4)");
-        System.out.println("2. 7-bit Data (Hamming 11,7)");
+        int n = received.length();
+        int[] code = new int[n + 1];
 
-        System.out.print("\nEnter your choice: ");
-        int choice = sc.nextInt();
-
-        int dataBits;
-
-        if (choice == 1) {
-            dataBits = 4;
-        } else if (choice == 2) {
-            dataBits = 7;
-        } else {
-            System.out.println("Invalid choice!");
-            sc.close();
-            return;
+        for (int i = 1; i <= n; i++) {
+            code[i] = received.charAt(i - 1) - '0';
         }
 
-        System.out.print("Enter " + dataBits + "-bit data: ");
-        String data = sc.next();
+        int r = calculateParityBits(n);
 
-        // Validate input length
-        if (data.length() != dataBits) {
-            System.out.println(
-                "Invalid input! Please enter exactly "
-                + dataBits + " bits."
-            );
-            sc.close();
-            return;
-        }
+        int errorPosition = 0;
 
-        // Validate binary input
-        for (int i = 0; i < data.length(); i++) {
-            char c = data.charAt(i);
+        // Calculate syndrome
+        for (int p = 0; p < r; p++) {
 
-            if (c != '0' && c != '1') {
-                System.out.println(
-                    "Invalid input! Please enter only 0 and 1."
-                );
-                sc.close();
-                return;
+            int pos = 1 << p;
+            int parity = 0;
+
+            for (int i = 1; i <= n; i++) {
+
+                if ((i & pos) != 0) {
+                    parity ^= code[i];
+                }
+            }
+
+            if (parity != 0) {
+                errorPosition += pos;
             }
         }
 
-        generateHammingCode(data);
+        if (errorPosition == 0) {
+
+            System.out.println("No error detected.");
+
+        } else if (errorPosition <= n) {
+
+            System.out.println(
+                "Error detected at bit position: " + errorPosition
+            );
+
+            code[errorPosition] ^= 1;
+
+            System.out.println("Error corrected successfully.");
+
+        } else {
+
+            System.out.println("Invalid syndrome.");
+            return null;
+        }
+
+        StringBuilder corrected = new StringBuilder();
+
+        for (int i = 1; i <= n; i++) {
+            corrected.append(code[i]);
+        }
+
+        return corrected.toString();
+    }
+
+    // Extract original ASCII data bits
+    static String extractData(String hammingCode) {
+
+        StringBuilder data = new StringBuilder();
+
+        for (int i = 1; i <= hammingCode.length(); i++) {
+
+            if ((i & (i - 1)) != 0) {
+                data.append(hammingCode.charAt(i - 1));
+            }
+        }
+
+        return data.toString();
+    }
+
+    public static void main(String[] args) {
+
+        Scanner sc = new Scanner(System.in);
+
+        System.out.println("===== HAMMING CODE ERROR DETECTION AND CORRECTION =====");
+
+        System.out.print("Enter a character: ");
+        char ch = sc.next().charAt(0);
+
+        System.out.print("Choose ASCII size (7 or 8): ");
+        int bits = sc.nextInt();
+
+        if (bits != 7 && bits != 8) {
+            System.out.println("Invalid ASCII size.");
+            sc.close();
+            return;
+        }
+
+        int ascii = (int) ch;
+
+        if (ascii >= (1 << bits)) {
+            System.out.println("Character cannot be represented in " + bits + "-bit ASCII.");
+            sc.close();
+            return;
+        }
+
+        // Convert character to binary
+        String data = String.format("%" + bits + "s",
+                Integer.toBinaryString(ascii)).replace(' ', '0');
+
+        System.out.println("\nOriginal Character: " + ch);
+        System.out.println("ASCII Value: " + ascii);
+        System.out.println("ASCII Binary: " + data);
+
+        // Generate Hamming code
+        String hammingCode = generateHammingCode(data);
+
+        System.out.println("\nGenerated Hamming Code: " + hammingCode);
+
+        // Introduce error
+        System.out.print("\nEnter bit position to introduce error (1-" +
+                hammingCode.length() + "): ");
+
+        int error = sc.nextInt();
+
+        if (error < 1 || error > hammingCode.length()) {
+            System.out.println("Invalid bit position.");
+            sc.close();
+            return;
+        }
+
+        char[] corrupted = hammingCode.toCharArray();
+
+        corrupted[error - 1] =
+                corrupted[error - 1] == '0' ? '1' : '0';
+
+        String received = new String(corrupted);
+
+        System.out.println("\nReceived Hamming Code: " + received);
+
+        // Detect and correct error
+        String corrected = detectAndCorrect(received);
+
+        if (corrected != null) {
+
+            System.out.println("Corrected Hamming Code: " + corrected);
+
+            String recoveredData = extractData(corrected);
+
+            int recoveredASCII =
+                    Integer.parseInt(recoveredData, 2);
+
+            char recoveredChar = (char) recoveredASCII;
+
+            System.out.println("Recovered ASCII Binary: " + recoveredData);
+            System.out.println("Recovered ASCII Value: " + recoveredASCII);
+            System.out.println("Recovered Character: " + recoveredChar);
+        }
 
         sc.close();
     }

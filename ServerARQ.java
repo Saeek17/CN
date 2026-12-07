@@ -1,6 +1,5 @@
-
 import java.net.*;
-import java.nio.charset.StandardCharsets;
+import java.io.*;
 
 public class ServerARQ {
 
@@ -8,92 +7,95 @@ public class ServerARQ {
 
         DatagramSocket socket = new DatagramSocket(3333);
 
+        BufferedReader br = new BufferedReader(
+                new InputStreamReader(System.in));
+
         int expectedSequenceNumber = 0;
+        int pendingAckSequence = -1;
         String receivedMessage = "";
 
-        System.out.println("Receiver started...");
+        System.out.println("STOP-AND-WAIT ARQ SERVER");
         System.out.println("Waiting for bits...\n");
 
         while (true) {
 
-            byte[] receiveData = new byte[1024];
+            byte[] data = new byte[1024];
+            DatagramPacket packet =
+                    new DatagramPacket(data, data.length);
 
-            DatagramPacket receivePacket = new DatagramPacket(
-                    receiveData,
-                    receiveData.length);
-
-            // Receive one-bit frame
-            socket.receive(receivePacket);
+            socket.receive(packet);
 
             String frame = new String(
-                    receivePacket.getData(),
-                    0,
-                    receivePacket.getLength(),
-                    StandardCharsets.UTF_8);
+                    packet.getData(), 0, packet.getLength());
 
-            // Frame format: sequenceNumber:dataBit
-            String[] parts = frame.split(":");
-
-            if (parts.length != 2
-                    || !parts[0].matches("[01]")
-                    || !parts[1].matches("[01]")) {
-
-                System.out.println("Invalid frame received!");
-                continue;
+            if (frame.equals("END")) {
+                System.out.println("\nTRANSMISSION COMPLETED");
+                System.out.println("Complete Message: " + receivedMessage);
+                break;
             }
 
-            int sequenceNumber = Integer.parseInt(parts[0]);
+            String[] parts = frame.split(":");
+            int seq = Integer.parseInt(parts[0]);
             String bit = parts[1];
 
-            System.out.println("\nBit received: " + bit
-                    + " | Sequence Number: " + sequenceNumber);
+            System.out.println("\nReceived bit: " + bit
+                    + " | Sequence: " + seq);
 
-            // Sequence validation
-            if (sequenceNumber == expectedSequenceNumber) {
+            boolean newBit = (seq == expectedSequenceNumber);
+
+            if (newBit) {
+                receivedMessage += bit;
+                expectedSequenceNumber = 1 - expectedSequenceNumber;
+                pendingAckSequence = seq;
 
                 System.out.println("New bit accepted.");
-
-                receivedMessage += bit;
-
-                System.out.println(
-                        "Message so far: " + receivedMessage);
-
-                // Toggle expected sequence number
-                expectedSequenceNumber =
-                        1 - expectedSequenceNumber;
+                System.out.println("Message so far: " + receivedMessage);
 
             } else {
+                System.out.println("Duplicate bit received.");
+                System.out.println("Message unchanged: " + receivedMessage);
 
-                System.out.println("Duplicate bit received!");
-                System.out.println("Not adding it again.");
+                // If this bit was already acknowledged,
+                // resend its ACK without asking again.
+                if (seq != pendingAckSequence) {
+                    sendAck(socket, packet, seq);
+                    System.out.println("Duplicate ACK sent automatically.");
+                    continue;
+                }
             }
 
-            // 70% chance of sending ACK, 30% chance of dropping it
-            boolean sendAck = Math.random() > 0.3;
+            // Ask for ACK for a new bit or a pending retransmission.
+            System.out.print("Send ACK? (yes/no): ");
+            String choice = br.readLine().trim();
 
-            if (sendAck) {
+            if (choice.equalsIgnoreCase("yes")) {
+                sendAck(socket, packet, seq);
+                System.out.println("ACK" + seq + " sent.");
 
-                String ack = "ACK" + sequenceNumber;
-
-                byte[] ackData =
-                        ack.getBytes(StandardCharsets.UTF_8);
-
-                DatagramPacket ackPacket = new DatagramPacket(
-                        ackData,
-                        ackData.length,
-                        receivePacket.getAddress(),
-                        receivePacket.getPort());
-
-                socket.send(ackPacket);
-
-                System.out.println("ACK sent: " + ack);
+                pendingAckSequence = -1;
 
             } else {
-
-                System.out.println(
-                        "SIMULATING ACK LOSS: "
-                        + "ACK dropped intentionally!");
+                System.out.println("ACK skipped. Waiting for retransmission.");
             }
         }
+
+        socket.close();
+    }
+
+    private static void sendAck(
+            DatagramSocket socket,
+            DatagramPacket receivedPacket,
+            int sequenceNumber) throws IOException {
+
+        String ack = "ACK" + sequenceNumber;
+        byte[] ackData = ack.getBytes();
+
+        DatagramPacket ackPacket = new DatagramPacket(
+                ackData,
+                ackData.length,
+                receivedPacket.getAddress(),
+                receivedPacket.getPort());
+
+        socket.send(ackPacket);
     }
 }

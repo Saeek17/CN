@@ -4,7 +4,8 @@ import java.util.*;
 public class LineCoding {
 
     static class SignalLevel {
-        int v1, v2;
+        int v1;
+        int v2;
 
         SignalLevel(int v1, int v2) {
             this.v1 = v1;

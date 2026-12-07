@@ -1,6 +1,5 @@
 
 import java.net.*;
-import java.io.*;
 
 public class ClientARQ {
 
@@ -8,33 +7,25 @@ public class ClientARQ {
 
         DatagramSocket socket = new DatagramSocket();
 
-        BufferedReader br = new BufferedReader(
-                new InputStreamReader(System.in));
-
         InetAddress serverAddress =
                 InetAddress.getByName("localhost");
 
         int serverPort = 3333;
 
-        // Timeout = 6 seconds
-        socket.setSoTimeout(6000);
+        // Wait up to 5 seconds for an ACK
+        socket.setSoTimeout(5000);
 
-        // 1-bit sequence number
+        String message = "1010";
+
         int sequenceNumber = 0;
 
-        System.out.print("Enter binary message: ");
-        String message = br.readLine();
+        System.out.println("================================");
+        System.out.println("       STOP-AND-WAIT ARQ");
+        System.out.println("          CLIENT");
+        System.out.println("================================");
+        System.out.println("Message: " + message);
+        System.out.println("Timeout: 5 seconds\n");
 
-        // Validate input
-        if (message == null || !message.matches("[01]+")) {
-            System.out.println("Please enter only 0 and 1.");
-            socket.close();
-            return;
-        }
-
-        System.out.println("\nSending message bit by bit...\n");
-
-        // Send ONE BIT AT A TIME
         for (int i = 0; i < message.length(); i++) {
 
             char bit = message.charAt(i);
@@ -42,24 +33,24 @@ public class ClientARQ {
 
             while (!acknowledged) {
 
-                // Frame contains sequence number + data bit
                 String frame = sequenceNumber + ":" + bit;
                 byte[] sendData = frame.getBytes();
 
-                DatagramPacket sendPacket = new DatagramPacket(
-                        sendData,
-                        sendData.length,
-                        serverAddress,
-                        serverPort);
+                DatagramPacket sendPacket =
+                        new DatagramPacket(
+                                sendData,
+                                sendData.length,
+                                serverAddress,
+                                serverPort);
 
-                // Send one bit
                 socket.send(sendPacket);
 
                 System.out.println(
-                        "Sent bit: " + bit
+                        "Sent Bit: " + bit
                         + " | Sequence No: " + sequenceNumber);
 
                 try {
+
                     byte[] receiveData = new byte[1024];
 
                     DatagramPacket receivePacket =
@@ -76,37 +67,90 @@ public class ClientARQ {
                             0,
                             receivePacket.getLength());
 
-                    // Check ACK
                     if (ack.equals("ACK" + sequenceNumber)) {
 
-                        System.out.println(
-                                "ACK received: " + ack);
+                        System.out.println("ACK Received: " + ack);
 
                         acknowledged = true;
 
-                        // Toggle sequence number: 0 <-> 1
+                        // Clear old ACKs before sending the next bit
+                        socket.setSoTimeout(200);
+
+                        try {
+                            while (true) {
+
+                                byte[] oldData = new byte[1024];
+
+                                DatagramPacket oldPacket =
+                                        new DatagramPacket(
+                                                oldData,
+                                                oldData.length);
+
+                                socket.receive(oldPacket);
+
+                                String oldAck = new String(
+                                        oldPacket.getData(),
+                                        0,
+                                        oldPacket.getLength());
+
+                                System.out.println(
+                                        "Ignoring queued old ACK: "
+                                        + oldAck);
+                            }
+
+                        } catch (SocketTimeoutException e) {
+                            // No more ACKs arrived during the short wait
+                        }
+
+                        // Restore the normal 5-second timeout
+                        socket.setSoTimeout(5000);
+
+                        // Alternate sequence number: 0 -> 1 -> 0
                         sequenceNumber = 1 - sequenceNumber;
 
+                        System.out.println();
+
                     } else {
+
                         System.out.println(
-                                "Unexpected ACK received: " + ack);
+                                "Incorrect ACK received: " + ack);
+
+                        System.out.println(
+                                "Waiting for the correct ACK.\n");
                     }
 
                 } catch (SocketTimeoutException e) {
 
                     System.out.println(
-                            "Timeout! ACK not received.");
+                            "\nTIMEOUT! ACK not received within 5 seconds.");
 
                     System.out.println(
-                            "Retransmitting bit " + bit);
+                            "Retransmitting the same bit: " + bit);
+
+                    System.out.println(
+                            "Sequence Number remains: "
+                            + sequenceNumber + "\n");
                 }
             }
         }
 
-        System.out.println(
-                "\nComplete message transmitted successfully!");
+        // Tell the server that transmission is complete
+        byte[] endData = "END".getBytes();
+
+        DatagramPacket endPacket =
+                new DatagramPacket(
+                        endData,
+                        endData.length,
+                        serverAddress,
+                        serverPort);
+
+        socket.send(endPacket);
+
+        System.out.println("================================");
+        System.out.println("MESSAGE TRANSMITTED SUCCESSFULLY");
+        System.out.println("Complete Message: " + message);
+        System.out.println("================================");
 
         socket.close();
-        br.close();
     }
 }
